@@ -1,0 +1,191 @@
+<html>
+<head>
+<link rel="icon" type="image/webp" href="./images/task_estimator_logo.webp" />
+<meta charset="utf-8" />
+<meta http-equiv="Content-Style-Type" content="text/css" />
+<meta http-equiv="Content-Script-Type" content="text/javascript" />
+<title>HTML Task Estimator</title>
+<script src="./js/scripts.js"></script>
+<link rel="stylesheet" href="./css/styles.css">
+<style>
+body
+{
+   background-color : #CCC;
+}
+</style>
+</head>
+<body>
+<h1>HTML Task Estimator</h1>
+
+<canvas id="ID_canvas_raleigh" height="200" width="500"></canvas>
+
+<canvas id="ID_canvas_simulation" height="300" width="500"></canvas>
+
+<textarea id="ID_log" rows="5" cols="80"></textarea>
+
+<script>
+
+function log(p_text)
+{
+   document.getElementById("ID_log").value += p_text + "\n";
+}
+
+function random_raleigh_roll(p_w0, p_sigma)
+{
+   let r = Math.random();
+   let w = p_w0 + p_sigma * Math.sqrt(-2 * Math.log(1 - r));
+   //log("r[" + r + "] p_w0[" + p_w0 + "] p_sigma[" + p_sigma + "] w[" + w + "]");
+   return w;
+}
+
+function initialize_canvas()
+{
+   {
+      const ctx = document.getElementById("ID_canvas_raleigh").getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, 500, 200);
+   }
+
+   {
+      const ctx = document.getElementById("ID_canvas_simulation").getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, 500, 300);
+   }
+}
+
+function raleigh_curve(p_w0, p_sigma)
+{
+   const p_x_min = 0;
+   const p_x_max = 500;
+   const p_y_max = 200;
+   const p_x_step = 1;
+   let points = [];
+   let x_max = 0;
+   let y_max = 0;
+
+   for(x = p_x_min; x < p_x_max; ++x)
+   {
+      if(x < p_w0)
+      {
+         const y = 0;
+         log("x[" + x + "] y[" + y + "]");
+         points.push({ "x" : x, "y" : y });
+      }
+      else
+      {
+         const xw0 = (x - p_w0);
+         const xw02 = xw0 * xw0;
+         const sigma2 = p_sigma * p_sigma;
+         const y = xw0 / (sigma2) * Math.exp(-1 * xw02 / (2 * sigma2))
+
+         if(y > y_max)
+         {
+            x_max = x;
+            y_max = y;
+         }
+
+         //log("x[" + x + "] y[" + y + "]");
+
+         points.push({ "x" : x, "y" : y });
+      }
+   }
+
+   const ctx = document.getElementById("ID_canvas_raleigh").getContext("2d");
+
+   ctx.lineWidth = 2;
+   ctx.beginPath();
+   ctx.moveTo(x_max, p_y_max);
+   ctx.lineTo(x_max, 0);
+   ctx.closePath();
+   ctx.stroke();
+
+   ctx.beginPath();
+   const point_0 = points[0];
+   ctx.moveTo(point_0.x, p_y_max - point_0.y * p_y_max / y_max);
+   for(i = 0; i < points.length; ++i)
+   {
+      const point = points[i];
+      ctx.lineTo(point.x, p_y_max - point.y * p_y_max / y_max);
+   }
+
+   ctx.closePath();
+   ctx.stroke();
+
+   return x_max;
+}
+
+function random_histogram(p_x_max, p_w0, p_sigma, p_tasks, p_how_many, p_steps)
+{
+   let results = [];
+   let max = 0;
+
+   for(let i = 0; i < p_how_many; ++i)
+   {
+      let total_work = 0;
+      for(let j = 0; j < p_tasks; ++j)
+      {
+         total_work += random_raleigh_roll(p_w0, p_sigma);
+      }
+      if(total_work > max) { max = total_work; }
+      results.push(total_work);
+   }
+
+   let histograms = new Array(500);
+   histograms.fill(0);
+   let max_histogram = 0;
+   let context = {}; context.max_histogram = 0;
+
+   results.forEach(
+         (p_result) =>
+         {
+            let index = Math.floor(p_result);
+            //log("p_result[" + p_result + "] p_steps[" + p_steps + "] index[" + index + "]");
+            let current_histogram = histograms[index] + 1;
+            if(current_histogram > max_histogram) { max_histogram = current_histogram; }
+            if(current_histogram > context.max_histogram) { context.max_histogram = current_histogram; }
+            histograms[index] = current_histogram;
+         }
+      );
+
+   const ctx = document.getElementById("ID_canvas_simulation").getContext("2d");
+
+   ctx.beginPath();
+   ctx.moveTo(p_x_max * p_tasks, 300);
+   ctx.lineTo(p_x_max * p_tasks, 0);
+   ctx.closePath();
+   ctx.stroke();
+
+   for(let i = 0; i < histograms.length; ++i)
+   {
+      log("[" + i + "] : " + histograms[i]);
+      ctx.fillStyle = "green";
+      ctx.fillRect(i * 1, 300 - histograms[i], 1, 300);
+   }
+}
+
+window.addEventListener("load",
+      (event) =>
+      {
+         const w0 = 10; // hours
+         const sigma = 5;
+         const tasks = 10;
+         const how_many = 5000;
+         const steps = 1;
+         initialize_canvas();
+         const x_max = raleigh_curve(w0, sigma);
+         random_histogram(x_max, w0, sigma, tasks, how_many, steps);
+      }
+   );
+</script>
+
+
+<footer>
+   <p>
+      Author: Raoul 'Paercebal' Borges<br>
+      <a href="https://bsky.app/profile/paercebal.bsky.social">paercebal@bluesky</a><br />
+      <a href="./license.html">License</a>
+   </p>
+</footer>
+
+</body>
+</html>
